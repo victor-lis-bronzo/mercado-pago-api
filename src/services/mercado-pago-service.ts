@@ -100,9 +100,16 @@ export class MercadoPagoService {
 
     const hmac = crypto.createHmac("sha256", secret);
     hmac.update(manifest);
-    const expectedHash = hmac.digest("hex");
+    const expected = Buffer.from(hmac.digest("hex"));
+    const received = Buffer.from(hash);
 
-    if (expectedHash !== hash) throw new InvalidSignature();
+    // timingSafeEqual throws when the lengths differ, so check them first.
+    if (
+      expected.length !== received.length ||
+      !crypto.timingSafeEqual(expected, received)
+    ) {
+      throw new InvalidSignature();
+    }
 
     return true;
   }
