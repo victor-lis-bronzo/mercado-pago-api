@@ -1,60 +1,65 @@
 # Mercado Pago API
 
-Microsserviço em Fastify que expõe endpoints para criação de preferências de pagamento, consulta de status e recebimento de webhooks do Mercado Pago, com verificação de assinatura criptográfica.
+Taking a payment with Mercado Pago takes more than one call. You create a payment link, wait for a notification, make sure it really came from Mercado Pago, and only then ask for the status of the payment. During development there is one more step, because Mercado Pago cannot reach `localhost`.
 
-## Arquitetura
+This small service does those steps, so another application only needs simple HTTP calls. It is written in TypeScript with Fastify and validates every request with Zod.
 
-Serviço único em TypeScript/Fastify, organizado por camadas dentro de `src/`:
+## How a payment works
 
-- `routes/mercado-pago/` — endpoints de preferência (`create`, `get`) e pagamento (`status`, `webhook`)
-- `services/` — integração com o SDK do Mercado Pago
-- `schemas/` — validação de entrada/saída com Zod
-- `middlewares/` — middleware de log de requisições
-- `lib/` — clientes auxiliares (Mercado Pago, Ngrok)
-- `config/` — carregamento e validação de variáveis de ambiente
-- `errors/` — tratamento de erros (assinatura inválida, não autorizado, não encontrado)
-
-A API expõe documentação Swagger/OpenAPI na rota raiz (`/`). Em desenvolvimento, o serviço usa Ngrok para expor um túnel público (necessário para o Mercado Pago enviar webhooks a um endpoint local).
-
-## Pré-requisitos
-
-- Node.js (imagem Docker usa `node:22-alpine`)
-- pnpm
-- Conta e credenciais no Mercado Pago
-- Conta e authtoken no Ngrok (para testes locais de webhook)
-
-## Variáveis de ambiente
-
-Não há `.env.example` no repositório. As variáveis abaixo são validadas em `src/config/env.ts`:
-
-```
-NODE_ENV                       # development | test | production (padrão: development)
-PORT                           # padrão: 3333
-MERCADO_PAGO_ACCESS_TOKEN
-MERCADO_PAGO_WEBHOOK_URL
-MERCADO_PAGO_WEBHOOK_SECRET
-NGROK_AUTHTOKEN
-NGROK_STATIC_DOMAIN
+```mermaid
+sequenceDiagram
+    participant App as Your application
+    participant S as This service
+    participant MP as Mercado Pago
+    App->>S: POST /payment
+    S->>MP: create a preference
+    S-->>App: payment_url
+    Note over App,MP: the customer pays at payment_url
+    MP->>S: POST /payment/webhook (signed)
+    S->>S: check the signature
+    S->>MP: get the payment status
+    S-->>MP: 200, or 401 if the signature is wrong
 ```
 
-## Instalação e execução
+The webhook signature is an HMAC-SHA256 made with a secret that only you and Mercado Pago know. Without this check, anyone who finds the address could send a false notification.
+
+## Endpoints
+
+| Method and path | What it does |
+| --- | --- |
+| `POST /payment` | Creates a payment preference from `id`, `description`, `quantity` and `unit_price`, and returns `preference_id` and `payment_url` |
+| `POST /payment/webhook` | Receives the notifications of Mercado Pago |
+| `GET /payment/:status` | Return page after the payment; answers with the status in the path |
+| `GET /` | Swagger documentation |
+
+## Running it
+
+You need Node.js 22, pnpm, a Mercado Pago developer account and an Ngrok account. Ngrok gives your computer the public address that the webhook needs. The service always opens this tunnel when it starts.
 
 ```bash
+cp .env.example .env   # fill in your credentials
 pnpm install
-
-pnpm dev      # inicia com hot-reload (tsx watch)
-pnpm build    # build para produção (tsup)
-pnpm start    # inicia a versão buildada (dist/app.js)
+pnpm dev
 ```
 
-Para subir com Docker:
+For the built version, use `pnpm build && pnpm start`. With Docker, run `pnpm docker-compose`; the service is published on port 3030.
+
+Tests need no credentials:
 
 ```bash
-pnpm docker-compose
+pnpm test
 ```
 
-## Documentação adicional
+## Limitations
 
-- [`docs/ngrok.md`](./docs/ngrok.md) — configuração do Ngrok
-- [`docs/mercado-pago.md`](./docs/mercado-pago.md) — integração com a API do Mercado Pago
-- [`docs/realizando-pagamento.md`](./docs/realizando-pagamento.md) — fluxo de pagamento
+- The service does not store anything. The webhook logs the status and returns it, so saving the order is up to your application.
+- The service has no authentication of its own. Do not expose anything but the webhook to the internet.
+- There is also a `GET /payment` route, meant to return the status of a payment, but it does not work yet: it accepts `preference_id` and then looks for `payment_id`.
+
+## More documentation
+
+In Portuguese: [Ngrok](docs/ngrok.md), [Mercado Pago credentials and integration](docs/mercado-pago.md) and [making a test payment](docs/realizando-pagamento.md).
+
+## License
+
+[MIT](LICENSE)
