@@ -59,3 +59,7 @@ pnpm test
 ## More documentation
 
 In Portuguese: [Ngrok](docs/ngrok.md), [Mercado Pago credentials and integration](docs/mercado-pago.md) and [making a test payment](docs/realizando-pagamento.md).
+
+## License
+
+[MIT](LICENSE)
