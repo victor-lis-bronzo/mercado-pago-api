@@ -1,5 +1,6 @@
 import { FastifyInstance } from "fastify";
 import { ZodError } from "zod";
+import { InvalidSignature } from "./invalid-signature";
 import { NotFoundError } from "./not-found";
 import {
   hasZodFastifySchemaValidationErrors,
@@ -43,6 +44,10 @@ export const errorHandler: FastifyErrorHandler = (error, request, reply) => {
         url: request.url,
       },
     });
+  }
+
+  if (error instanceof InvalidSignature) {
+    return reply.status(401).send({ error: error.message });
   }
 
   if (error instanceof NotFoundError) {
